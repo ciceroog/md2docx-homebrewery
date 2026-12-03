@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conversor Markdown para DOCX — Padrão D&amp;D / Homebrewery PHB 5e</title>
+  <meta
+    name="description"
+    content="Converta arquivos Markdown (.md) em documentos Word (.docx) no padrão dos livros de D&D (Homebrewery PHB 5e) diretamente no navegador, com suporte a 2 colunas, quadros, blocos de monstro, tabelas, imagens locais e unificação de múltiplos arquivos."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">D</div>
+        <div class="brand-text">
+          <h1>Markdown → DOCX</h1>
+          <p>Conversor 100% local no navegador · Padrão D&amp;D / Homebrewery PHB 5e</p>
+        </div>
+      </div>
+
+      <div class="preset-bar" role="group" aria-label="Predefinições rápidas">
+        <span class="preset-label">Predefinições</span>
+        <button type="button" id="btnPresetPadrao" class="btn btn-preset">Documento Padrão</button>
+        <button type="button" id="btnPresetPhb" class="btn btn-preset btn-preset-phb">Livro de RPG (PHB 5e)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <!-- Coluna Principal: Entrada, Fila, Modo de Saída e Conversão -->
+    <div class="col-stack">
+      <section class="card" aria-labelledby="secEntradaTitulo">
+        <div class="card-header">
+          <h2 id="secEntradaTitulo" class="card-title">1. Arquivos Markdown e Imagens</h2>
+          <div class="queue-controls">
+            <button type="button" id="btnSortNatural" class="btn btn-ghost btn-sm" title="Ordenação natural (Parte 1, Parte 2, Parte 10…)">
+              Ordenar A–Z
+            </button>
+            <button type="button" id="btnClearFiles" class="btn btn-ghost btn-sm">Limpar</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="dropzone" class="dropzone">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <h2>Arraste seus arquivos .md ou uma pasta inteira aqui</h2>
+            <p>Para embutir imagens locais (.png, .jpg, .webp), selecione ou arraste a pasta completa do projeto.</p>
+            <div class="dropzone-actions">
+              <button type="button" id="btnPickFiles" class="btn">Selecionar arquivos (.md)</button>
+              <button type="button" id="btnPickFolder" class="btn">Selecionar pasta (com imagens)</button>
+            </div>
+            <input id="inputFiles" class="sr-input" type="file" accept=".md,.markdown,image/*" multiple />
+            <input id="inputFolder" class="sr-input" type="file" webkitdirectory directory multiple />
+          </div>
+
+          <div id="queueMeta" class="queue-meta">
+            <div class="queue-badges">
+              <span id="badgeMdCount" class="badge badge-ok">0 arquivos .md</span>
+              <span id="badgeImgCount" class="badge badge-phb">0 imagens locais</span>
+            </div>
+            <span class="file-sub">Arraste os itens abaixo para definir a ordem dos capítulos</span>
+          </div>
+
+          <p id="emptyHint" class="empty-hint">Nenhum arquivo Markdown carregado ainda.</p>
+          <ul id="fileList" class="file-list" aria-label="Fila de arquivos Markdown"></ul>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="secSaidaTitulo">
+        <div class="card-header">
+          <h2 id="secSaidaTitulo" class="card-title">2. Modo de Saída (Vários Arquivos)</h2>
+        </div>
+        <div class="card-body">
+          <div class="mode-grid" role="radiogroup" aria-label="Modo de saída">
+            <label id="modeMergeCard" class="mode-option is-selected">
+              <input type="radio" id="radioMerge" name="outputMode" value="merge" checked />
+              <span class="mode-title">Unir tudo em 1 único DOCX</span>
+              <span class="mode-desc">Junta todos os .md da fila na ordem definida em um único livro Word.</span>
+            </label>
+
+            <label id="modeSeparateCard" class="mode-option">
+              <input type="radio" id="radioSeparate" name="outputMode" value="separate" />
+              <span class="mode-title">Arquivos separados (.zip)</span>
+              <span class="mode-desc">Gera um .docx para cada .md e baixa tudo em um .zip mantendo subpastas.</span>
+            </label>
+          </div>
+
+          <div id="mergeOptions" class="merge-options">
+            <div class="field">
+              <label for="mergedFilename">Nome do arquivo Word unificado</label>
+              <input type="text" id="mergedFilename" value="aventura_completa.docx" placeholder="ex.: minha_aventura.docx" />
+            </div>
+
+            <div class="toggle-list">
+              <label class="toggle-item">
+                <input type="checkbox" id="optPageBreakBetween" checked />
+                <span>
+                  <span class="toggle-title">Inserir quebra de página entre cada arquivo</span>
+                  <span class="toggle-desc">Cada arquivo .md da fila começa em uma nova página (ideal para capítulos/partes).</span>
+                </span>
+              </label>
+
+              <label class="toggle-item">
+                <input type="checkbox" id="optIncludeToc" />
+                <span>
+                  <span class="toggle-title">Incluir Sumário (Índice) automático no início</span>
+                  <span class="toggle-desc">Adiciona um campo de sumário do Word (H1 a H3) atualizado ao abrir o documento.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="secAcaoTitulo">
+        <div class="card-header">
+          <h2 id="secAcaoTitulo" class="card-title">3. Conversão e Log</h2>
+          <button type="button" id="btnClearLog" class="btn btn-ghost btn-sm">Limpar log</button>
+        </div>
+        <div class="card-body">
+          <div class="action-bar">
+            <button type="button" id="btnConvert" class="btn btn-primary" disabled>
+              ▶ Converter para DOCX
+            </button>
+            <span class="file-sub">Processamento 100% offline no navegador — nenhum arquivo é enviado a servidores.</span>
+          </div>
+
+          <div class="progress-track" aria-hidden="true">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+
+          <div id="consoleLog" class="console" role="log" aria-live="polite"></div>
+
+          <div id="summaryGrid" class="summary-grid is-hidden">
+            <div class="stat-box">
+              <div id="statFiles" class="stat-val">0</div>
+              <div class="stat-lbl">Arquivos .md</div>
+            </div>
+            <div class="stat-box">
+              <div id="statOut" class="stat-val">0</div>
+              <div class="stat-lbl">DOCX gerados</div>
+            </div>
+            <div class="stat-box">
+              <div id="statImgs" class="stat-val">0</div>
+              <div class="stat-lbl">Imagens</div>
+            </div>
+            <div class="stat-box">
+              <div id="statSize" class="stat-val">0 KB</div>
+              <div class="stat-lbl">Tamanho</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Coluna Lateral: Página, Margens e Estilo -->
+    <aside class="col-stack">
+      <section class="card" aria-labelledby="secPaginaTitulo">
+        <div class="card-header">
+          <h2 id="secPaginaTitulo" class="card-title">Página, Margens e Colunas</h2>
+        </div>
+        <div class="card-body">
+          <div class="form-row-3">
+            <div class="field">
+              <label for="selPageSize">Tamanho</label>
+              <select id="selPageSize">
+                <option value="Letter">Carta / Letter (21,6 × 27,9 cm)</option>
+                <option value="A4">A4 (21,0 × 29,7 cm)</option>
+                <option value="A5">A5 (14,8 × 21,0 cm)</option>
+                <option value="Legal">Ofício / Legal (21,6 × 35,6 cm)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selOrientation">Orientação</label>
+              <select id="selOrientation">
+                <option value="Retrato">Retrato</option>
+                <option value="Paisagem">Paisagem</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selColumns">Colunas</label>
+              <select id="selColumns">
+                <option value="1">1 coluna</option>
+                <option value="2">2 colunas</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field" style="margin-bottom: 6px;">
+            <label>Margens (cm)</label>
+          </div>
+          <div class="form-row-4">
+            <div class="field">
+              <label for="inpMarginTop">Superior</label>
+              <input type="number" id="inpMarginTop" min="0.5" max="6.0" step="0.1" value="1.0" />
+            </div>
+            <div class="field">
+              <label for="inpMarginBottom">Inferior</label>
+              <input type="number" id="inpMarginBottom" min="0.5" max="6.0" step="0.1" value="1.5" />
+            </div>
+            <div class="field">
+              <label for="inpMarginLeft">Esquerda</label>
+              <input type="number" id="inpMarginLeft" min="0.5" max="6.0" step="0.1" value="1.7" />
+            </div>
+            <div class="field">
+              <label for="inpMarginRight">Direita</label>
+              <input type="number" id="inpMarginRight" min="0.5" max="6.0" step="0.1" value="1.7" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="secEstiloTitulo">
+        <div class="card-header">
+          <h2 id="secEstiloTitulo" class="card-title">Estilo e Formatação</h2>
+        </div>
+        <div class="card-body">
+          <div class="toggle-list">
+            <label class="toggle-item is-phb">
+              <input type="checkbox" id="optHomebrewery" checked />
+              <span>
+                <span class="toggle-title">Estilo Livro de RPG — Homebrewery (PHB 5e)</span>
+                <span class="toggle-desc">
+                  Geometria PHB (vão de 1,0 cm, H1 largura total, linha dourada no H3, H5 Small Caps, recuo de livro), quadros {{note}}, {{descriptive}}, {{monster}}, {{classTable}}, {{spellList}} e sintaxe Legacy (___ + &gt;).
+                </span>
+              </span>
+            </label>
+
+            <div class="divider" style="margin: 4px 0;"></div>
+
+            <label class="toggle-item">
+              <input type="checkbox" id="optJustify" checked />
+              <span>
+                <span class="toggle-title">Justificar texto do documento</span>
+                <span class="toggle-desc">Parágrafos justificados por padrão; tabelas, títulos e código permanecem alinhados à esquerda.</span>
+              </span>
+            </label>
+
+            <label class="toggle-item">
+              <input type="checkbox" id="optImages" checked />
+              <span>
+                <span class="toggle-title">Incluir imagens locais referenciadas</span>
+                <span class="toggle-desc">Embute PNG, JPG, GIF e converte .webp automaticamente no navegador.</span>
+              </span>
+            </label>
+
+            <label class="toggle-item">
+              <input type="checkbox" id="optFrontmatter" checked />
+              <span>
+                <span class="toggle-title">Ignorar cabeçalho YAML frontmatter (---)</span>
+                <span class="toggle-desc">Remove metadados do Obsidian, Jekyll ou Hugo no início do arquivo.</span>
+              </span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="selFont">Fonte padrão</label>
+              <select id="selFont">
+                <option value="Manter fonte nativa">Manter fonte nativa</option>
+                <option value="Calibri">Calibri</option>
+                <option value="Arial">Arial</option>
+                <option value="Segoe UI">Segoe UI</option>
+                <option value="Times New Roman">Times New Roman</option>
+                <option value="Georgia">Georgia</option>
+                <option value="Book Antiqua">Book Antiqua</option>
+                <option value="Garamond">Garamond</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="selLang">Idioma do Word</label>
+              <select id="selLang">
+                <option value="pt-BR">Português (Brasil) — pt-BR</option>
+                <option value="pt-PT">Português (Portugal) — pt-PT</option>
+                <option value="en-US">English (US) — en-US</option>
+                <option value="es-ES">Español — es-ES</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    <span>Conversor Markdown → DOCX · Compatível com GitHub Pages (zero backend)</span>
+    <span>Suas configurações são salvas automaticamente neste navegador</span>
+  </footer>
+
+  <!-- JSZip via CDN com fallback automático -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+    onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';document.head.appendChild(s);"
+  ></script>
+  <script src="js/ooxml-docx.js"></script>
+  <script src="js/md-parser.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
