@@ -286,8 +286,9 @@
         await asyncFn();
         return;
       }
-      // Fecha a seção anterior (se já houver conteúdo) para iniciar seção contínua com numCols
-      if (this.doc.blocks.length > 0) {
+      // Fecha a seção anterior (se já houver conteúdo e ainda não terminou com sectPr)
+      const ultimoBloco = this.doc.blocks.length > 0 ? this.doc.blocks[this.doc.blocks.length - 1] : null;
+      if (ultimoBloco && !ultimoBloco.sectPrXml) {
         this.doc.addSectionBreak(this._sectionConfig(colsAnt, true));
       }
       this.colunasAtivas = numCols;
@@ -614,8 +615,8 @@
           const nivel = mH[1].length;
           const titTam =
             tipo === "monster"
-              ? { 1: 18.0, 2: 16.0, 3: 12.0, 4: 10.5, 5: 10.0 }[nivel] || 9.5
-              : Math.max(9.5, 14.0 - nivel * 1.1);
+              ? { 1: 18.0, 2: 16.0, 3: 12.0, 4: 11.0, 5: 10.0 }[nivel] || 10.0
+              : { 1: 16.0, 2: 14.0, 3: 12.0, 4: 11.0, 5: 11.0 }[nivel] || 10.0;
           const pH = cell.addParagraph({
             alignment: "left",
             spaceBeforePt: 0,
@@ -711,7 +712,7 @@
         bordersXml,
       });
 
-      const tamCel = this.hb && this.colunasAtivas >= 2 ? 8.5 : (this.hb ? 9.5 : 10.0);
+      const tamCel = this.hb ? (this.colunasAtivas >= 2 ? 9.0 : 10.0) : 10.0;
       const corHdrBg = this.hb || transparente ? null : "E1F5EE";
       const corHdrTxt = corTexto || (this.hb ? "58180D" : "0F6E56");
       const corZebra = this.hb ? "E0E5C1" : "F9FAFB";
@@ -1139,7 +1140,17 @@
         }
 
         const p = this.doc.addParagraph();
-        if (this.hb && ["p", "ul", "ol", "table"].includes(this._prevBlockType)) {
+        const linhaUnica = parLinhas.length === 1 ? parLinhas[0].trim() : "";
+        const ehSubtituloNegrito =
+          linhaUnica.length > 0 &&
+          linhaUnica.length <= 70 &&
+          /^\*\*[^*]+\*\*$/.test(linhaUnica);
+
+        if (ehSubtituloNegrito) {
+          p.keepNext = true;
+          p.spaceBeforePt = this.hb ? 4 : 6;
+          p.spaceAfterPt = this.hb ? 2 : 3;
+        } else if (this.hb && ["p", "ul", "ol", "table"].includes(this._prevBlockType)) {
           p.firstLineIndentCm = 0.32;
           if (this._prevBlockType === "p" && this._ultimoParagrafo) {
             this._ultimoParagrafo.spaceAfterPt = 0;
@@ -1160,24 +1171,18 @@
           await this._renderInline(p, idxL > 0 ? limpo.trimStart() : limpo);
         }
 
-        this._prevBlockType = "p";
-        this._ultimoParagrafo = p;
+        this._prevBlockType = ehSubtituloNegrito ? "h4" : "p";
+        this._ultimoParagrafo = ehSubtituloNegrito ? null : p;
       }
     }
 
     addToc(titulo = "Sumário") {
-      this.doc.addToc(titulo);
+      this.doc.addToc(titulo, this._sectionConfig(1, false));
       this._prevBlockType = "break";
       this._ultimoParagrafo = null;
     }
 
     async appendMarkdown(textoMd, { basePath = "", pageBreakBefore = false } = {}) {
-      if (pageBreakBefore && this.doc.blocks.length > 0) {
-        this.doc.addPageBreak();
-        this._prevBlockType = "break";
-        this._ultimoParagrafo = null;
-      }
-
       this._currentBasePath = basePath || "";
       let texto = String(textoMd || "")
         .replace(/^\uFEFF/, "")
@@ -1191,7 +1196,27 @@
         texto = preprocHomebrewery(texto);
       }
 
-      await this._processarBlocoLinhas(texto.split("\n"));
+      const linhas = texto.split("\n");
+      if (pageBreakBefore && this.doc.blocks.length > 0) {
+        // Se já houver um sectPr de quebra de página (ex.: logo após Sumário), não duplica
+        const ultimoBloco = this.doc.blocks[this.doc.blocks.length - 1];
+        const jaTemQuebraSecao = Boolean(ultimoBloco && ultimoBloco.sectPrXml);
+        if (!jaTemQuebraSecao) {
+          const p0 = this._proxNaoVazio(linhas, 0);
+          const comecaComH1Full =
+            this.hb && this.colunasAtivas >= 2 && p0 !== null && /^#\s+/.test(linhas[p0]);
+          if (comecaComH1Full) {
+            // Fecha a seção atual com quebra de página (nextPage) em vez de <w:br/> + continuous
+            this.doc.addSectionBreak(this._sectionConfig(this.colunasAtivas, false));
+          } else {
+            this.doc.addPageBreak();
+          }
+        }
+        this._prevBlockType = "break";
+        this._ultimoParagrafo = null;
+      }
+
+      await this._processarBlocoLinhas(linhas);
     }
 
     async generate(JSZipCtor, outputType = "blob") {

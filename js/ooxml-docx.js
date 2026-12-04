@@ -367,7 +367,7 @@
       return p;
     }
 
-    addToc(titulo = "Sumário") {
+    addToc(titulo = "Sumário", tocSectionCfg = null) {
       this.hasToc = true;
       const pTit = this.addParagraph({
         style: "Heading2",
@@ -388,7 +388,12 @@
         `<w:r><w:rPr><w:i/><w:color w:val="6B7280"/></w:rPr><w:t>Clique com o botão direito aqui no Word e selecione "Atualizar campo" para gerar o sumário.</w:t></w:r>` +
         `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
       );
-      this.addPageBreak();
+      if (tocSectionCfg) {
+        // Fecha o Sumário em 1 coluna com quebra de página limpa para a próxima seção
+        this.addSectionBreak(Object.assign({}, tocSectionCfg, { numCols: 1, continuous: false }));
+      } else {
+        this.addPageBreak();
+      }
     }
 
     addHyperlinkRel(url) {
@@ -421,9 +426,14 @@
       const s = this.styleCfg;
       const lang = xmlEscape(s.lang || "pt-BR");
       const halfNormal = ptToHalfPt(s.normalSizePt);
-      const fontXml = s.fontName
+      // Quando "Manter fonte nativa" estiver ativo, usa explicitamente os temas nativos do Word
+      // (minorHAnsi / majorHAnsi) para evitar mistura de Times New Roman com Calibri/Aptos
+      const minorFontXml = s.fontName
         ? `<w:rFonts w:ascii="${xmlEscape(s.fontName)}" w:hAnsi="${xmlEscape(s.fontName)}" w:cs="${xmlEscape(s.fontName)}"/>`
-        : "";
+        : `<w:rFonts w:asciiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi"/>`;
+      const majorFontXml = s.fontName
+        ? minorFontXml
+        : `<w:rFonts w:asciiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia" w:hAnsiTheme="majorHAnsi" w:cstheme="majorBidi"/>`;
       const alignVal = s.justify ? "both" : "left";
       const normalLine = Math.round(s.normalLineSpacing * 240);
       const normalAfter = ptToTwips(s.normalSpaceAfterPt);
@@ -433,7 +443,9 @@
           const h = s.headings[lvl];
           const hFont = h.fontName
             ? `<w:rFonts w:ascii="${xmlEscape(h.fontName)}" w:hAnsi="${xmlEscape(h.fontName)}" w:cs="${xmlEscape(h.fontName)}"/>`
-            : fontXml;
+            : lvl <= 4
+              ? majorFontXml
+              : minorFontXml;
           const hp = ptToHalfPt(h.sizePt);
           const smallCaps = h.smallCaps ? "<w:smallCaps/>" : "";
           return (
@@ -458,13 +470,13 @@
         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
         `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
         `<w:docDefaults>` +
-        `<w:rPrDefault><w:rPr>${fontXml}<w:sz w:val="${halfNormal}"/><w:szCs w:val="${halfNormal}"/><w:lang w:val="${lang}" w:eastAsia="${lang}"/></w:rPr></w:rPrDefault>` +
+        `<w:rPrDefault><w:rPr>${minorFontXml}<w:sz w:val="${halfNormal}"/><w:szCs w:val="${halfNormal}"/><w:lang w:val="${lang}" w:eastAsia="${lang}"/></w:rPr></w:rPrDefault>` +
         `<w:pPrDefault/>` +
         `</w:docDefaults>` +
         `<w:style w:type="paragraph" w:default="1" w:styleId="Normal">` +
         `<w:name w:val="Normal"/><w:qFormat/>` +
         `<w:pPr><w:widowControl/><w:spacing w:after="${normalAfter}" w:line="${normalLine}" w:lineRule="auto"/><w:jc w:val="${alignVal}"/></w:pPr>` +
-        `<w:rPr>${fontXml}<w:color w:val="${s.normalColor}"/><w:sz w:val="${halfNormal}"/><w:szCs w:val="${halfNormal}"/><w:lang w:val="${lang}"/></w:rPr>` +
+        `<w:rPr>${minorFontXml}<w:color w:val="${s.normalColor}"/><w:sz w:val="${halfNormal}"/><w:szCs w:val="${halfNormal}"/><w:lang w:val="${lang}"/></w:rPr>` +
         `</w:style>` +
         headingsXml +
         `<w:style w:type="table" w:default="1" w:styleId="TableNormal">` +
@@ -493,6 +505,13 @@
     }
 
     _buildNumberingXml() {
+      const s = this.styleCfg;
+      const halfNormal = ptToHalfPt(s.normalSizePt);
+      const lvlFontXml = s.fontName
+        ? `<w:rFonts w:ascii="${xmlEscape(s.fontName)}" w:hAnsi="${xmlEscape(s.fontName)}" w:cs="${xmlEscape(s.fontName)}"/>`
+        : `<w:rFonts w:asciiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi"/>`;
+      const lvlRPr = `<w:rPr>${lvlFontXml}<w:sz w:val="${halfNormal}"/><w:szCs w:val="${halfNormal}"/></w:rPr>`;
+
       const bullets = ["•", "◦", "▪", "•", "◦"];
       const bulletLvls = bullets
         .map((ch, idx) => {
@@ -501,6 +520,7 @@
             `<w:lvl w:ilvl="${idx}">` +
             `<w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${ch}"/><w:lvlJc w:val="left"/>` +
             `<w:pPr><w:ind w:left="${left}" w:hanging="240"/></w:pPr>` +
+            lvlRPr +
             `</w:lvl>`
           );
         })
@@ -513,6 +533,7 @@
             `<w:lvl w:ilvl="${idx}">` +
             `<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%${idx + 1}."/><w:lvlJc w:val="left"/>` +
             `<w:pPr><w:ind w:left="${left}" w:hanging="260"/></w:pPr>` +
+            lvlRPr +
             `</w:lvl>`
           );
         })
